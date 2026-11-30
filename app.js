@@ -105,7 +105,7 @@ function buyerGapCards(h,limit=4){
 }
 function overviewSection(h){
  const f=fit(h),open=h.gaps.filter(g=>!g.closed).length,total=h.gaps.length;
- return `<div class="buyer-hero"><div class="buyer-hero-main"><div class="buyer-kicker">IL PUNTO SULLA TUA CASA</div><h2>Prima di decidere, ecco cosa chiarire.</h2><p>Non devi diventare un esperto: MTG ti aiuta a capire quali risposte cercare e come ottenerle.</p></div><div class="buyer-hero-stat"><strong>${open}</strong><span>dubbi da approfondire</span></div></div><div class="buyer-summary"><div class="card"><span class="smalltext muted">Compatibilità con te</span><h2>${f.score==null?'Da valutare':f.score+'/100'}</h2><p class="tiny muted">Calcolata sul ${f.coverage}% del peso dei tuoi criteri. Non indica la sicurezza della casa.</p></div><div class="card"><span class="smalltext muted">Questioni chiarite da te</span><h2>${total-open} / ${total}</h2><p class="tiny muted">Una questione chiusa non equivale a verifica professionale.</p></div><div class="card"><span class="smalltext muted">Documenti raccolti</span><h2>${h.docs.length}</h2><p class="tiny muted">Puoi aggiungerne altri in qualsiasi momento.</p></div></div><div class="buyer-section-heading"><div><div class="buyer-kicker">LE PROSSIME RISPOSTE</div><h2>Partiamo dalle cose importanti</h2></div></div>${buyerGapCards(h,3)}<div class="card mtg-source-status mt"><b>Cosa abbiamo trovato fuori dall’annuncio?</b><p class="smalltext muted">${h.externalGeo?.osmStatus==='available'?'Abbiamo consultato OpenStreetMap per i servizi vicini. I dati sono indicativi e potrebbero non essere completi.':h.externalGeo?.position?'Abbiamo localizzato la zona, ma al momento non abbiamo ottenuto un elenco affidabile dei servizi.':'Non abbiamo ancora recuperato dati esterni affidabili per questo indirizzo.'}</p><p class="tiny muted">Spese e delibere condominiali non sono pubblicamente disponibili in modo sistematico. Quotazioni OMI e mappe ISPRA non sono ancora integrate.</p><details><summary>Dettagli delle fonti</summary><p class="tiny">${esc(h.externalGeo?.position?.label||'Indirizzo non localizzato')} · ${esc(h.externalGeo?.osmStatus||'non consultato')}</p></details></div><div class="btn-row mt"><button class="btn" id="openChecks">Vedi come risolvere i dubbi →</button><button class="btn outline" id="openVisit">${h.visited?'Rivedi le tue visite':'Registra una visita'}</button><button class="btn outline" id="refreshAnalysis">Aggiorna analisi</button></div><details class="buyer-details card mt"><summary>Vedi il dettaglio tecnico delle evidenze</summary><div class="grid2 mt">${AREAS.map(([id,n,title])=>{const ev=h.analysis?.areas?.[id]?.evidences||[];return `<div class="buyer-evidence"><b>${esc(title)}</b>${ev.slice(0,3).map(e=>`<p class="smalltext">${esc(e.fact)} <span class="tiny muted">(${esc(e.source||'Fonte non indicata')})</span></p>`).join('')||'<p class="tiny muted">Nessuna evidenza aggiuntiva.</p>'}</div>`}).join('')}</div></details>`;
+ return `<div class="buyer-hero"><div class="buyer-hero-main"><div class="buyer-kicker">IL PUNTO SULLA TUA CASA</div><h2>Prima di decidere, ecco cosa chiarire.</h2><p>Non devi diventare un esperto: MTG ti aiuta a capire quali risposte cercare e come ottenerle.</p></div><div class="buyer-hero-stat"><strong>${open}</strong><span>dubbi da approfondire</span></div></div><div class="buyer-summary"><div class="card"><span class="smalltext muted">Compatibilità con te</span><h2>${f.score==null?'Da valutare':f.score+'/100'}</h2><p class="tiny muted">Calcolata sul ${f.coverage}% del peso dei tuoi criteri. Non indica la sicurezza della casa.</p></div><div class="card"><span class="smalltext muted">Questioni chiarite da te</span><h2>${total-open} / ${total}</h2><p class="tiny muted">Una questione chiusa non equivale a verifica professionale.</p></div><div class="card"><span class="smalltext muted">Documenti raccolti</span><h2>${h.docs.length}</h2><p class="tiny muted">Puoi aggiungerne altri in qualsiasi momento.</p></div></div><div class="buyer-section-heading"><div><div class="buyer-kicker">LE PROSSIME RISPOSTE</div><h2>Partiamo dalle cose importanti</h2></div></div>${buyerGapCards(h,3)}<div class="card mtg-source-status mt"><b>Cosa abbiamo trovato fuori dall’annuncio?</b><p class="smalltext muted">${h.externalGeo?.osmStatus==='available'?'Abbiamo consultato OpenStreetMap per i servizi vicini. I dati sono indicativi e potrebbero non essere completi.':h.externalGeo?.position?'Abbiamo localizzato la zona, ma al momento non abbiamo ottenuto un elenco affidabile dei servizi.':'Non abbiamo ancora recuperato dati esterni affidabili per questo indirizzo.'}</p><p class="tiny muted">Spese e delibere condominiali non sono pubblicamente disponibili in modo sistematico. Quotazioni OMI e mappe ISPRA non sono ancora integrate.</p>${(h.externalGeo?.items||[]).map(i=>`<div class="evidence"><p class="smalltext">${esc(i.fact)}</p><p class="tiny muted">${esc(i.source||'Fonte non indicata')} · ${esc(i.quality||'Da verificare')}</p></div>`).join('')}<button class="btn outline small mt" id="retryTerritory" type="button">Riprova recupero dati esterni</button><details><summary>Dettagli delle fonti</summary><p class="tiny">${esc(h.externalGeo?.position?.label||'Indirizzo non localizzato')} · ${esc(h.externalGeo?.osmStatus||'non consultato')}</p><p class="tiny">${esc(h.externalGeo?.message||'')}</p><p class="tiny">Diagnostica: ${esc(JSON.stringify(h.externalGeo?.diagnostics||{}))}</p></details></div><div class="btn-row mt"><button class="btn" id="openChecks">Vedi come risolvere i dubbi →</button><button class="btn outline" id="openVisit">${h.visited?'Rivedi le tue visite':'Registra una visita'}</button><button class="btn outline" id="refreshAnalysis">Aggiorna analisi</button></div><details class="buyer-details card mt"><summary>Vedi il dettaglio tecnico delle evidenze</summary><div class="grid2 mt">${AREAS.map(([id,n,title])=>{const ev=h.analysis?.areas?.[id]?.evidences||[];return `<div class="buyer-evidence"><b>${esc(title)}</b>${ev.slice(0,3).map(e=>`<p class="smalltext">${esc(e.fact)} <span class="tiny muted">(${esc(e.source||'Fonte non indicata')})</span></p>`).join('')||'<p class="tiny muted">Nessuna evidenza aggiuntiva.</p>'}</div>`}).join('')}</div></details>`;
 }
 // Independent visit records and private media metadata.
 function ensureVisits(h){
@@ -281,6 +281,7 @@ function bind(){
  $('#uploadDoc')?.addEventListener('click',async()=>{collectPropertyForm();const file=$('#docFile').files?.[0];if(!file)return toast('Seleziona prima un PDF o un TXT');try{busy=true;toast('Lettura del documento…');const content=await readFile(file);const newDoc={id:uid(),name:file.name,kind:$('#docKind').value,text:content,addedAt:now(),size:file.size};h.docs.push(newDoc);if(pendingGapDoc){const g=h.gaps.find(g=>g.id===pendingGapDoc);if(g){g.documentIds=g.documentIds||[];g.documentIds.push(newDoc.id);g.evidenceLevel='documented';g.history=g.history||[];g.history.push({at:now(),event:'Documento caricato e associato',detail:newDoc.name})}pendingGapDoc='';}h.updatedAt=now();log('document_uploaded',{homeId:h.id,kind:$('#docKind').value,size:file.size});persist();render();toast('Documento aggiunto. Aggiorna l’analisi per utilizzarlo.')}catch(e){toast(e.message)}finally{busy=false}});
  $$('[data-del-doc]').forEach(b=>b.onclick=()=>{if(!confirm('Rimuovere questo documento e il suo testo estratto?'))return;h.docs=h.docs.filter(d=>d.id!==b.dataset.delDoc);for(const g of h.gaps){if((g.documentIds||[]).includes(b.dataset.delDoc)){g.documentIds=g.documentIds.filter(id=>id!==b.dataset.delDoc);g.history=g.history||[];g.history.push({at:now(),event:'Documento rimosso dal fascicolo'});g.evidenceLevel=g.documentIds.length?'documented':g.answer?'declared':'missing'}}persist();render()});
  $('#refreshAnalysis')?.addEventListener('click',()=>runAnalysis(h));
+ $('#retryTerritory')?.addEventListener('click',async()=>{if(busy)return;busy=true;const btn=$('#retryTerritory');if(btn){btn.disabled=true;btn.textContent='Verifica in corso…'}try{h.externalGeo=await mtgExternalLocation(h,{force:true});h.updatedAt=now();persist();render();toast(h.externalGeo.position?'Territorio localizzato. Aggiorna analisi per usare le nuove evidenze.':'Dati non recuperati. Apri Dettagli delle fonti per la diagnosi.')}catch(e){toast('Errore di recupero: '+e.message)}finally{busy=false}});
  $$('[data-area]').forEach(b=>b.onclick=()=>{expandedGap=h.gaps.find(g=>g.area===b.dataset.area&&!g.closed)?.id||'';setSection('checks')});$('#openChecks')?.addEventListener('click',()=>setSection('checks'));$('#openVisit')?.addEventListener('click',()=>setSection('visit'));
  $('#newVisit')?.addEventListener('click',()=>{editingVisitId=null;render();$('#visitDate')?.focus()});
  $('#cancelVisitEdit')?.addEventListener('click',()=>{editingVisitId=null;render()});
@@ -349,33 +350,39 @@ function bind(){
    Public Nominatim/Overpass services are for LOW-VOLUME MVP testing only.
    Production requires a centrally throttled geocoding provider/backend. */
 const MTG_GEO_TTL_MS=30*86400000;
-function mtgGeoFresh(h){const x=h.externalGeo;return x&&x.addressKey===String(h.address||'').trim().toLowerCase()&&Date.now()-Date.parse(x.checkedAt||0)<(x.osmStatus==='available'?MTG_GEO_TTL_MS:15*60000)}
+function mtgGeoFresh(h){const x=h.externalGeo;return x&&x.addressKey===String(h.address||'').trim().toLowerCase()&&x.position&&Date.now()-Date.parse(x.checkedAt||0)<(x.osmStatus==='available'?MTG_GEO_TTL_MS:60*60000)}
 async function mtgFetchJSON(url,options={},timeoutMs=13000){
  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),timeoutMs);
  try{const res=await fetch(url,{...options,signal:controller.signal});if(!res.ok)throw new globalThis.Error('HTTP '+res.status);return await res.json()}
  finally{clearTimeout(timer)}
 }
-async function mtgExternalLocation(h){
+async function mtgExternalLocation(h,{force=false}={}){
  const addr=String(h.address||'').trim();
  if(!addr)return {addressKey:'',checkedAt:now(),status:'missing_address',items:[],message:'Indirizzo non inserito: analisi territoriale non disponibile.'};
- if(mtgGeoFresh(h))return h.externalGeo;
+ if(!force&&mtgGeoFresh(h))return h.externalGeo;
  // Prefer server-side lookup when mtg-extract is deployed. Browser fallback stays compatible.
+ let backendError='';
  if(supa&&session){try{
   const {data,error}=await supa.functions.invoke('mtg-extract',{body:{operation:'territory',address:addr}});
-  if(!error&&data&&Array.isArray(data.items)&&data.status){return {...data,checkedAt:data.checkedAt||now(),addressKey:addr.toLowerCase()}}
- }catch(e){console.warn('Territorio via Edge Function non disponibile, provo dal browser.',e)}}
- const out={addressKey:addr.toLowerCase(),checkedAt:now(),status:'unavailable',items:[],message:'',position:null,osmStatus:'unavailable'};
+  if(error){backendError='Edge Function: '+(error.message||'errore di chiamata');try{const details=await error.context?.json();if(details?.error)backendError+=' — '+details.error}catch{}}
+  else if(data?.error){backendError='Edge Function: '+data.error}
+  else if(data&&Array.isArray(data.items)&&data.status){return {...data,checkedAt:data.checkedAt||now(),addressKey:addr.toLowerCase(),diagnostics:{...(data.diagnostics||{}),backend:'ok'}}}
+  else backendError='Edge Function: risposta inattesa';
+ }catch(e){backendError='Edge Function: '+(e?.message||'errore sconosciuto')}
+ }else backendError='Edge Function non interrogata: accesso non attivo';
+ if(backendError)console.warn('MTG territorio:',backendError);
+ const out={addressKey:addr.toLowerCase(),checkedAt:now(),status:'unavailable',items:[],message:'',position:null,osmStatus:'unavailable',diagnostics:{backend:backendError,geocoding:'non avviato',overpass:'non avviato'}};
  const query=/\bitalia\b|\bitaly\b/i.test(addr)?addr:addr+', Italia';
  try{
    // Nominatim public API: one address lookup only when the buyer starts the analysis; cache for 30 days.
    // No autocomplete, no loops, no retries. Requires a visible OSM attribution.
    const url='https://nominatim.openstreetmap.org/search?format=jsonv2&addressdetails=1&limit=1&countrycodes=it&q='+encodeURIComponent(query);
    const result=await mtgFetchJSON(url,{headers:{'Accept':'application/json'}},11000);
-   if(!Array.isArray(result)||!result.length){out.status='not_found';out.message='Indirizzo non localizzato: nessuna evidenza territoriale aggiunta.';return out}
+   if(!Array.isArray(result)||!result.length){out.diagnostics.geocoding='indirizzo non trovato';out.status='not_found';out.message='Indirizzo non localizzato: nessuna evidenza territoriale aggiunta.';return out}
    const found=result[0],lat=Number(found.lat),lon=Number(found.lon);
    if(!Number.isFinite(lat)||!Number.isFinite(lon)){out.status='not_found';return out}
    const civic=Boolean(found.address?.house_number);
-   out.position={lat,lon,label:String(found.display_name||''),precision:civic?'civico':'zona',provider:'OpenStreetMap / Nominatim'};
+   out.position={lat,lon,label:String(found.display_name||''),precision:civic?'civico':'zona',provider:'OpenStreetMap / Nominatim'};out.diagnostics.geocoding='ok';
    out.status=civic?'located':'approximate';
    out.items.push({area:'quartiere',fact:(civic?'Indirizzo geolocalizzato':'Zona localizzata in modo approssimativo')+': '+out.position.label,source:'OpenStreetMap / Nominatim · '+out.checkedAt.slice(0,10),quality:civic?'Localizzazione con civico; da verificare':'Localizzazione approssimativa: non adatta a verifiche puntuali'});
    const radius=800;
@@ -388,12 +395,12 @@ async function mtgExternalLocation(h){
      const counts={farmacia:0,scuola:0,supermercato:0,'fermata trasporto':0,parco:0};
      const seen=new Set();
      for(const el of els){const key=String(el.type)+':'+el.id;if(seen.has(key))continue;seen.add(key);const t=el.tags||{};if(t.amenity==='pharmacy')counts.farmacia++;if(t.amenity==='school')counts.scuola++;if(t.shop==='supermarket')counts.supermercato++;if(t.highway==='bus_stop')counts['fermata trasporto']++;if(t.leisure==='park')counts.parco++}
-     out.osmStatus='available';out.counts=counts;
+     out.osmStatus='available';out.counts=counts;out.diagnostics.overpass='ok';
      // Counts are OSM objects in a radius, NOT verified availability or walking distances.
      out.items.push({area:'quartiere',fact:'Entro circa 800 m in linea d’aria (oggetti censiti OSM): '+Object.entries(counts).map(([k,v])=>k+' '+v).join('; ')+'. I dati potrebbero essere incompleti.',source:'OpenStreetMap / Overpass · '+out.checkedAt.slice(0,10),quality:'Punti censiti; non certifica completezza, aperture o tempi a piedi'});
-   }catch(e){out.osmStatus='unavailable';out.message='Servizi OpenStreetMap temporaneamente non disponibili ('+(e?.message||'errore')+').'}
+   }catch(e){out.osmStatus='unavailable';out.diagnostics.overpass=String(e?.message||'errore');out.message='Servizi OpenStreetMap temporaneamente non disponibili ('+(e?.message||'errore')+').'}
    return out;
- }catch(e){out.message='Geocoding non disponibile ('+(e?.message||'errore')+'). Nessuna posizione inventata.';return out}
+ }catch(e){out.diagnostics.geocoding=String(e?.message||'errore');out.message='Geocoding non disponibile ('+(e?.message||'errore')+'). Nessuna posizione inventata.';return out}
 }
 function mtgExternalPanel(h){
  const x=h.externalGeo;
