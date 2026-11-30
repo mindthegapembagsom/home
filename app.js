@@ -59,7 +59,41 @@ function propertyPage(){
  const pos=Math.max(0,steps.findIndex(([id])=>id===section));
  return `<div class="buyer-property-header"><div><div class="buyer-kicker">LA MIA RICERCA · PASSO ${pos+1} DI 5</div><h1>${esc(homeTitle(h))}</h1><p class="muted">${esc(h.address||'Indirizzo da indicare')} · ${euros(h.price)} · ${h.sqm?esc(h.sqm)+' m²':'Superficie da indicare'}</p></div><div class="btn-row"><button class="btn outline small" id="editProfile">Le mie priorità</button><button class="btn outline small" id="addNext">+ Un'altra casa</button></div></div><nav class="buyer-steps" aria-label="Percorso di valutazione">${steps.map(([id,n],i)=>`<button class="buyer-step ${section===id?'is-active':''} ${i<pos?'is-past':''}" data-section="${id}"><span class="buyer-step-number">${i+1}</span><span>${n}</span></button>`).join('')}</nav><div class="buyer-stage-top"><div><div class="buyer-kicker">${['RACCOGLI LE INFORMAZIONI','CAPISCI COSA MANCA','CONSERVA LE TUE IMPRESSIONI','TROVA LA SOLUZIONE','FAI LA TUA SCELTA'][pos]}</div><h2>${steps[pos][1]}</h2></div><div class="buyer-stage-status"><label for="hStage" class="smalltext">A che punto sei?</label><select class="input" id="hStage">${['online','visited','shortlist','offer','offered','discarded'].map(x=>`<option value="${x}" ${h.stage===x?'selected':''}>${stageLabel(x)}</option>`).join('')}</select><select id="hVisited" class="input" aria-label="Visita effettuata" style="display:none"><option value="no" ${!h.visited?'selected':''}>No</option><option value="yes" ${h.visited?'selected':''}>Sì</option></select></div></div>${({detls:detlsSection,overview:overviewSection,visit:visitSection,checks:checksSection,decision:decisionSection})[section](h)}<p class="tiny mt" id="syncLabel"></p>`;
 }
-function detlsSection(h){return `<div class="grid2"><form class="card stack" id="homeForm"><h2>Raccontaci questa casa</h2><p class="smalltext muted">Basta un annuncio per partire. Puoi completare il resto anche dopo.</p><div class="field"><label>Nome della casa</label><input class="input" id="hName" value="${esc(h.name)}"></div><div class="field"><label>Descrizione dell’annuncio</label><textarea class="input" id="hDescription" rows="6" placeholder="Incolla qui la descrizione dell’annuncio">${esc(h.description)}</textarea></div><div class="form-grid"><div class="field"><label>Indirizzo o zona</label><input class="input" id="hAddress" value="${esc(h.address)}"></div><div class="field"><label>Link annuncio (Beta)</label><input class="input" id="hLink" type="url" placeholder="https://..." value="${esc(h.link)}"></div><div class="field"><label>Prezzo (€)</label><input class="input" type="number" id="hPrice" min="0" value="${esc(h.price||'')}"></div><div class="field"><label>Superficie (m²)</label><input class="input" type="number" id="hSqm" min="0" value="${esc(h.sqm||'')}"></div><div class="field"><label>Piano</label><input class="input" id="hFloor" value="${esc(h.floor)}"></div><div class="field"><label>Classe energetica dichiarata</label><select class="input" id="hEnergy"><option value="">Non dichiarata</option>${['A4','A3','A2','A1','B','C','D','E','F','G'].map(x=>`<option ${h.energy===x?'selected':''}>${x}</option>`).join('')}</select></div><div class="field"><label>Condizioni</label><select class="input" id="hCondition"><option value="">Non dichiarate</option>${['Nuovo','Ristrutturato','Da ristrutturare','Buono stato'].map(x=>`<option ${h.condition===x?'selected':''}>${x}</option>`).join('')}</select></div><div class="field"><label>Condominio €/mese (se noto)</label><input class="input" type="number" min="0" id="hCondo" value="${esc(h.condoCosts||'')}"></div></div><p class="tiny">Le informazioni saranno salvate automaticamente. Dopo l’analisi apriremo la valutazione completa (step 2). È necessario accedere per utilizzare MTG.</p></form><div class="stack"><div class="card stack"><h2>Hai qualche documento?</h2><p class="muted smalltext">Carica i PDF testuali o TXT disponibili, anche dopo la visita. MTG registra il file e la data; la presenza del file non equivale a una verifica professionale.</p><div class="field"><label>Tipo di documento</label><select class="input" id="docKind">${DOCS.map(([k,n])=>`<option value="${k}">${n}</option>`).join('')}</select></div><div class="field"><label>File PDF o TXT (max 8 MB)</label><input class="input" type="file" id="docFile" accept=".pdf,.txt,application/pdf,text/plain"></div><button class="btn outline" id="uploadDoc">+ Aggiungi documento</button><p class="tiny">I testi estratti sono salvati nel workspace; i PDF originali non vengono caricati su Supabase Storage in questa versione. Non usare dati di terzi sensibili senza autorizzazione.</p></div><div class="card stack"><h3>Documenti disponibili (${h.docs.length})</h3>${h.docs.map(d=>`<div class="property-row"><div><b class="smalltext">${esc(d.name)}</b><div class="tiny">${esc(DOCS.find(x=>x[0]===d.kind)?.[1]||'Documento')} · ${shortDate(d.addedAt)} · ${d.text?.length?'Testo leggibile':'Solo presenza dichiarata'}</div></div><button class="btn ghost small" data-del-doc="${d.id}">Rimuovi</button></div>`).join('')||'<p class="muted smalltext">Nessun documento caricato.</p>'}</div><p class="tiny">Carica eventuali documenti prima di premere «Analizza immobile». Per rivalutare una casa dopo nuove evidenze puoi usare «Aggiorna analisi» nello step 2.</p></div></div><button class="btn" id="analyzeProperty" type="submit" form="homeForm" style="width:100%;margin-top:20px">${h.analysis?'Aggiorna analisi immobile':'Analizza immobile'} →</button>`}
+function detlsSection(h){
+ const d=h.extraction||null;
+ const hasData=Boolean(d);
+ const missing=(d?.missing||[]).filter(k=>['address','price','sqm','floor','energy','condition','condoCosts'].includes(k));
+ const fields=[['address','Indirizzo o zona','text'],['price','Prezzo (€)','number'],['sqm','Superficie (m²)','number'],['floor','Piano','text'],['energy','Classe energetica','text'],['condition','Condizioni','text'],['condoCosts','Spese condominiali mensili (€)','number']];
+ const values={address:h.address,price:h.price,sqm:h.sqm,floor:h.floor,energy:h.energy,condition:h.condition,condoCosts:h.condoCosts};
+ const extra=fields.filter(([k])=>missing.includes(k));
+ return `<div class="mtg-ingest">
+  <div class="card stack mtg-entry-card">
+   <div class="buyer-kicker">BASTA UN ANNUNCIO</div>
+   <h2>Incolla l’annuncio. Al resto pensiamo noi.</h2>
+   <p class="muted smalltext">Estraiamo i dati presenti, cerchiamo informazioni sul quartiere e ti chiediamo soltanto quello che non troviamo. Non inventiamo dati mancanti.</p>
+   <div class="mtg-choice"><label><input type="radio" name="listingMode" value="text" ${h.intakeMode!=='pdf'&&h.intakeMode!=='link'?'checked':''}> Descrizione</label><label><input type="radio" name="listingMode" value="pdf" ${h.intakeMode==='pdf'?'checked':''}> PDF</label><label><input type="radio" name="listingMode" value="link" ${h.intakeMode==='link'?'checked':''}> Link (beta)</label></div>
+   <form id="homeForm" class="stack">
+    <div id="listingTextPanel" class="field" ${h.intakeMode==='pdf'||h.intakeMode==='link'?'hidden':''}><label>Testo dell’annuncio</label><textarea class="input" id="hDescription" rows="7" placeholder="Incolla qui la descrizione dell’annuncio…">${esc(h.description)}</textarea></div>
+    <div id="listingPdfPanel" class="field" ${h.intakeMode==='pdf'?'':'hidden'}><label>Annuncio PDF testuale</label><input class="input" type="file" id="listingPdf" accept=".pdf,.txt,application/pdf,text/plain"><p class="tiny muted">Il PDF deve contenere testo selezionabile. Se è una scansione, incolla la descrizione.</p></div>
+    <div id="listingLinkPanel" class="field" ${h.intakeMode==='link'?'':'hidden'}><label>Link annuncio</label><input class="input" type="url" id="hLink" placeholder="https://…" value="${esc(h.link)}"><p class="tiny muted">I portali possono bloccare la lettura automatica. Per ora il link viene salvato; incolla il testo per estrarre i dati.</p></div>
+    <button class="btn mtg-main-cta" type="button" id="extractListing">${hasData?'Rileggi l’annuncio':'Leggi l’annuncio'} →</button>
+   </form>
+   ${hasData?`<div class="mtg-extraction" id="extractionResult"><div class="mtg-status-good">Dati trovati nell’annuncio</div><div class="mtg-data-grid">${fields.filter(([k])=>d.fields[k]!=null&&d.fields[k]!=='').map(([k,label])=>`<div class="mtg-data-pill"><span>${label}</span><b>${esc(String(d.fields[k]))}</b></div>`).join('')}</div><p class="tiny muted">Dati dichiarati dal venditore, non verificati.</p></div>`:''}
+   ${hasData&&extra.length?`<details class="mtg-missing" open><summary>Ci mancano ${extra.length} informazioni: aggiungi soltanto quelle che conosci (facoltativo)</summary><div class="form-grid mt">${extra.map(([key,label,type])=>`<div class="field"><label>${label}</label><input class="input" data-missing="${key}" type="${type}" value="${esc(values[key]??'')}"></div>`).join('')}</div></details>`:''}
+   ${hasData?`<button class="btn mtg-main-cta" id="analyzeProperty" type="button">Conferma e scopri cosa chiarire →</button>`:''}
+  </div>
+  <details class="card mtg-secondary-panel"><summary>Documenti e dettagli aggiuntivi (facoltativi)</summary>
+    <div class="stack mt"><div class="field"><label>Nome della casa</label><input class="input" id="hName" value="${esc(h.name)}"></div>
+    <div class="field"><label>Indirizzo o zona, se lo conosci</label><input class="input" id="hAddress" value="${esc(h.address)}"></div>
+    <div class="field"><label>Tipo di documento</label><select class="input" id="docKind">${DOCS.map(([k,n])=>`<option value="${k}">${n}</option>`).join('')}</select></div>
+    <div class="field"><label>Documento PDF o TXT (max 8 MB)</label><input class="input" type="file" id="docFile" accept=".pdf,.txt,application/pdf,text/plain"></div>
+    <button class="btn outline" type="button" id="uploadDoc">+ Aggiungi documento</button>
+    <div class="smalltext">${h.docs.map(d=>`<div class="property-row"><span>${esc(d.name)}</span><button class="btn ghost small" data-del-doc="${d.id}">Rimuovi</button></div>`).join('')||'Nessun documento aggiunto.'}</div>
+    </div>
+  </details>
+ </div>`;
+}
+
 function fit(h){const p=state.profile,hidden=new Set(p.hiddenPrefs||[]);const values=[];const add=(key,score)=>{if(hidden.has(key))return;const w=Number(p.prefs?.[key]||0);if(w&&score!=null)values.push([w,score])};if(h.price&&p.budget)add('prezzo',clamp(5-((h.price-p.budget)/Math.max(p.budget,1))*10,1,5));if(h.address&&p.location)add('zona',h.address.toLowerCase().includes(p.location.toLowerCase())?5:null);if(h.visited){add('luminosita',h.visit.light);add('tranquillita',h.visit.quiet);add('spazi',h.visit.layout)};for(const c of (p.custom||[])){const value=h.visit?.custom?.[c.id];if(value!=null)values.push([Number(c.weight||3),Number(value)])};const sum=values.reduce((a,[w,v])=>a+w*v,0),weights=values.reduce((a,[w])=>a+w,0);const all=Object.entries(p.prefs||{}).filter(([k])=>!hidden.has(k)).reduce((a,[,v])=>a+Number(v||0),0)+(p.custom||[]).reduce((a,c)=>a+Number(c.weight||0),0);return {score:weights?Math.round(sum/weights/5*100):null,coverage:all?Math.round(weights/all*100):0}}
 function areaName(id){return AREAS.find(a=>a[0]===id)?.[2]||'Altro'}
 function statusText(h){return h.analysis?.mode==='ai'?'Analisi Mind The Gap · '+shortDate(h.analysis?.generatedAt):'Analisi MTG non ancora eseguita. Nessun gap preimpostato: compila la casa e premi Analizza immobile' }
@@ -71,7 +105,7 @@ function buyerGapCards(h,limit=4){
 }
 function overviewSection(h){
  const f=fit(h),open=h.gaps.filter(g=>!g.closed).length,total=h.gaps.length;
- return `<div class="buyer-hero"><div class="buyer-hero-main"><div class="buyer-kicker">IL PUNTO SULLA TUA CASA</div><h2>Prima di decidere, ecco cosa chiarire.</h2><p>Non devi diventare un esperto: MTG ti aiuta a capire quali risposte cercare e come ottenerle.</p></div><div class="buyer-hero-stat"><strong>${open}</strong><span>dubbi da approfondire</span></div></div><div class="buyer-summary"><div class="card"><span class="smalltext muted">Compatibilità con te</span><h2>${f.score==null?'Da valutare':f.score+'/100'}</h2><p class="tiny muted">Calcolata sul ${f.coverage}% del peso dei tuoi criteri. Non indica la sicurezza della casa.</p></div><div class="card"><span class="smalltext muted">Questioni chiarite da te</span><h2>${total-open} / ${total}</h2><p class="tiny muted">Una questione chiusa non equivale a verifica professionale.</p></div><div class="card"><span class="smalltext muted">Documenti raccolti</span><h2>${h.docs.length}</h2><p class="tiny muted">Puoi aggiungerne altri in qualsiasi momento.</p></div></div><div class="buyer-section-heading"><div><div class="buyer-kicker">LE PROSSIME RISPOSTE</div><h2>Partiamo dalle cose importanti</h2></div></div>${buyerGapCards(h,3)}<div class="btn-row mt"><button class="btn" id="openChecks">Vedi come risolvere i dubbi →</button><button class="btn outline" id="openVisit">${h.visited?'Rivedi le tue visite':'Registra una visita'}</button><button class="btn outline" id="refreshAnalysis">Aggiorna analisi</button></div><details class="buyer-details card mt"><summary>Vedi il dettaglio tecnico delle evidenze</summary><div class="grid2 mt">${AREAS.map(([id,n,title])=>{const ev=h.analysis?.areas?.[id]?.evidences||[];return `<div class="buyer-evidence"><b>${esc(title)}</b>${ev.slice(0,3).map(e=>`<p class="smalltext">${esc(e.fact)} <span class="tiny muted">(${esc(e.source||'Fonte non indicata')})</span></p>`).join('')||'<p class="tiny muted">Nessuna evidenza aggiuntiva.</p>'}</div>`}).join('')}</div></details>`;
+ return `<div class="buyer-hero"><div class="buyer-hero-main"><div class="buyer-kicker">IL PUNTO SULLA TUA CASA</div><h2>Prima di decidere, ecco cosa chiarire.</h2><p>Non devi diventare un esperto: MTG ti aiuta a capire quali risposte cercare e come ottenerle.</p></div><div class="buyer-hero-stat"><strong>${open}</strong><span>dubbi da approfondire</span></div></div><div class="buyer-summary"><div class="card"><span class="smalltext muted">Compatibilità con te</span><h2>${f.score==null?'Da valutare':f.score+'/100'}</h2><p class="tiny muted">Calcolata sul ${f.coverage}% del peso dei tuoi criteri. Non indica la sicurezza della casa.</p></div><div class="card"><span class="smalltext muted">Questioni chiarite da te</span><h2>${total-open} / ${total}</h2><p class="tiny muted">Una questione chiusa non equivale a verifica professionale.</p></div><div class="card"><span class="smalltext muted">Documenti raccolti</span><h2>${h.docs.length}</h2><p class="tiny muted">Puoi aggiungerne altri in qualsiasi momento.</p></div></div><div class="buyer-section-heading"><div><div class="buyer-kicker">LE PROSSIME RISPOSTE</div><h2>Partiamo dalle cose importanti</h2></div></div>${buyerGapCards(h,3)}<div class="card mtg-source-status mt"><b>Cosa abbiamo trovato fuori dall’annuncio?</b><p class="smalltext muted">${h.externalGeo?.osmStatus==='available'?'Abbiamo consultato OpenStreetMap per i servizi vicini. I dati sono indicativi e potrebbero non essere completi.':h.externalGeo?.position?'Abbiamo localizzato la zona, ma al momento non abbiamo ottenuto un elenco affidabile dei servizi.':'Non abbiamo ancora recuperato dati esterni affidabili per questo indirizzo.'}</p><p class="tiny muted">Spese e delibere condominiali non sono pubblicamente disponibili in modo sistematico. Quotazioni OMI e mappe ISPRA non sono ancora integrate.</p><details><summary>Dettagli delle fonti</summary><p class="tiny">${esc(h.externalGeo?.position?.label||'Indirizzo non localizzato')} · ${esc(h.externalGeo?.osmStatus||'non consultato')}</p></details></div><div class="btn-row mt"><button class="btn" id="openChecks">Vedi come risolvere i dubbi →</button><button class="btn outline" id="openVisit">${h.visited?'Rivedi le tue visite':'Registra una visita'}</button><button class="btn outline" id="refreshAnalysis">Aggiorna analisi</button></div><details class="buyer-details card mt"><summary>Vedi il dettaglio tecnico delle evidenze</summary><div class="grid2 mt">${AREAS.map(([id,n,title])=>{const ev=h.analysis?.areas?.[id]?.evidences||[];return `<div class="buyer-evidence"><b>${esc(title)}</b>${ev.slice(0,3).map(e=>`<p class="smalltext">${esc(e.fact)} <span class="tiny muted">(${esc(e.source||'Fonte non indicata')})</span></p>`).join('')||'<p class="tiny muted">Nessuna evidenza aggiuntiva.</p>'}</div>`}).join('')}</div></details>`;
 }
 // Independent visit records and private media metadata.
 function ensureVisits(h){
@@ -188,7 +222,7 @@ function bind(){
  });
  const pform=$('#profileForm');if(pform){
   const capture=()=>{const p=state.profile;p.budget=Number($('#pBudget').value)||0;p.location=$('#pLocation').value.trim();p.purpose=$('#pPurpose').value;p.prefs={...p.prefs};$$('[data-pref]').forEach(el=>{const id=el.dataset.pref;const c=(p.custom||[]).find(x=>x.id===id);if(c)c.weight=Number(el.value);else p.prefs[id]=Number(el.value)});};
-  pform.onsubmit=e=>{e.preventDefault();capture();log('preferences_saved');persist();toast('Preferenze salvate');render()};
+  pform.onsubmit=e=>{e.preventDefault();capture();log('preferences_saved');persist();toast('Priorità salvate. Ora aggiungi la casa che vuoi valutare.');if(state.homes.length){navigate('homes')}else{createHome()}};
   $('#addPref').onclick=()=>{const n=$('#customPref').value.trim();if(!n)return;capture();if((state.profile.custom||[]).some(c=>c.name.toLowerCase()===n.toLowerCase()))return toast('Hai già aggiunto questo criterio');state.profile.custom=state.profile.custom||[];state.profile.custom.push({id:'custom_'+uid().replaceAll('-','').slice(0,12),name:n,weight:3});log('criterion_added');persist();render()};
   $$('[data-remove-custom]').forEach(b=>b.onclick=()=>{capture();const id=b.dataset.removeCustom;state.profile.custom=state.profile.custom.filter(c=>c.id!==id);log('criterion_removed',{id});persist();render()});
   $$('[data-hide-pref]').forEach(b=>b.onclick=()=>{capture();const id=b.dataset.hidePref;state.profile.hiddenPrefs=[...new Set([...(state.profile.hiddenPrefs||[]),id])];log('criterion_hidden',{id});persist();render()});
@@ -201,8 +235,49 @@ function bind(){
   $$('[data-open-solution]').forEach(b=>b.onclick=()=>{buyerActiveGap=b.dataset.openSolution;expandedGap='';setSection('checks')});
   $$('[data-free-gap]').forEach(b=>b.onclick=()=>{const g=h.gaps.find(x=>x.id===b.dataset.freeGap);if(!g)return;g.freeRequestedAt=now();g.history=g.history||[];g.history.push({at:now(),event:'Informazioni richieste dal buyer',detail:g.action||''});log('free_step_started',{homeId:h.id,gapId:g.id});persist();render();toast('Richiesta registrata: puoi aggiornare il dubbio quando ricevi la risposta')});
  $('#addNext').onclick=createHome;$('#editProfile').onclick=()=>navigate('research');$('#hStage').onchange=e=>{h.stage=e.target.value;log('stage_changed',{homeId:h.id,stage:h.stage});h.updatedAt=now();persist();render()};$('#hVisited').onchange=e=>{h.visited=e.target.value==='yes';if(h.visited&&h.stage==='online')h.stage='visited';h.updatedAt=now();log('visit_changed',{homeId:h.id,visited:h.visited});persist();render()};$$('[data-section]').forEach(b=>b.onclick=()=>setSection(b.dataset.section));
- function collectPropertyForm(){if(!$('#homeForm'))return;Object.assign(h,{name:$('#hName').value.trim()||'Immobile',description:$('#hDescription').value.trim(),address:$('#hAddress').value.trim(),link:$('#hLink').value.trim(),price:Number($('#hPrice').value)||null,sqm:Number($('#hSqm').value)||null,floor:$('#hFloor').value.trim(),energy:$('#hEnergy').value,condition:$('#hCondition').value,condoCosts:Number($('#hCondo').value)||null,updatedAt:now()});if(/^Nuovo immobile ·/.test(h.name))h.name=suggestedHouseName(h.description,h.createdAt);log('property_saved',{homeId:h.id});persist()}
- $('#homeForm')?.addEventListener('submit',async e=>{e.preventDefault();collectPropertyForm();await runAnalysis(h,{advance:true})});
+ function collectPropertyForm(){
+  if(!$('#homeForm'))return;
+  const text=$('#hDescription')?.value?.trim();
+  if(text!==undefined&&text)h.description=text;
+  h.link=$('#hLink')?.value?.trim()||h.link||'';
+  h.name=$('#hName')?.value?.trim()||h.name;
+  const addr=$('#hAddress')?.value?.trim();if(addr)h.address=addr;
+  $$('[data-missing]').forEach(el=>{const key=el.dataset.missing;const v=el.value.trim();if(v)h[key]=['price','sqm','condoCosts'].includes(key)?Number(v):v});
+  h.updatedAt=now();persist();
+ }
+ $$('[name="listingMode"]').forEach(r=>r.onchange=()=>{
+  const mode=$('[name="listingMode"]:checked')?.value||'text';
+  h.intakeMode=mode;collectPropertyForm();
+  ['text','pdf','link'].forEach(m=>{const el=$('#listing'+m[0].toUpperCase()+m.slice(1)+'Panel');if(el)el.hidden=m!==mode});
+  persist();
+ });
+ $('#extractListing')?.addEventListener('click',async()=>{
+  if(busy)return;
+  collectPropertyForm();const mode=$('[name="listingMode"]:checked')?.value||'text';h.intakeMode=mode;
+  let content=mode==='text'?($('#hDescription')?.value||''):h.description||'';
+  if(mode==='pdf'){
+   const file=$('#listingPdf')?.files?.[0];if(!file)return toast('Seleziona un PDF per iniziare.');
+   try{content=await readFile(file)}catch(e){return toast('PDF non leggibile: '+e.message)}
+   h.description=content;
+  }
+  if(mode==='link'&&!content.trim())return toast('Per il link serve anche il testo dell’annuncio: passa a Descrizione e incollalo.');
+  if(content.trim().length<30)return toast('Incolla almeno qualche riga dell’annuncio.');
+  busy=true;const btn=$('#extractListing');btn.disabled=true;btn.textContent='Leggo l’annuncio…';
+  try{
+   const local=mtgLocalExtract(content);
+   let result=local,method='estrazione preliminare';
+   if(supa&&session){try{
+     const {data,error}=await supa.functions.invoke('mtg-extract',{body:{operation:'extract',text:content.slice(0,25000)}});
+     if(!error&&data?.fields){result=mtgMergeExtract(local,data);method='AI + controllo dei campi'}
+   }catch(e){console.warn('Estrazione AI non disponibile; uso i dati individuati nel testo.',e)}}
+   const keys=['address','price','sqm','floor','energy','condition','condoCosts'];
+   for(const k of keys)if(result.fields[k]!=null&&result.fields[k]!=='')h[k]=result.fields[k];
+   h.extraction={fields:result.fields,missing:keys.filter(k=>result.fields[k]==null||result.fields[k]===''),method,at:now()};
+   h.name=suggestedHouseName(content,h.createdAt);h.updatedAt=now();persist();render();toast('Annuncio letto. Controlla i dati trovati e continua.');
+  }catch(e){toast('Non riesco a leggere l’annuncio: '+e.message)}finally{busy=false}
+ });
+ $('#analyzeProperty')?.addEventListener('click',async()=>{collectPropertyForm();await runAnalysis(h,{advance:true})});
+ $('#homeForm')?.addEventListener('submit',e=>e.preventDefault());
  $('#uploadDoc')?.addEventListener('click',async()=>{collectPropertyForm();const file=$('#docFile').files?.[0];if(!file)return toast('Seleziona prima un PDF o un TXT');try{busy=true;toast('Lettura del documento…');const content=await readFile(file);const newDoc={id:uid(),name:file.name,kind:$('#docKind').value,text:content,addedAt:now(),size:file.size};h.docs.push(newDoc);if(pendingGapDoc){const g=h.gaps.find(g=>g.id===pendingGapDoc);if(g){g.documentIds=g.documentIds||[];g.documentIds.push(newDoc.id);g.evidenceLevel='documented';g.history=g.history||[];g.history.push({at:now(),event:'Documento caricato e associato',detail:newDoc.name})}pendingGapDoc='';}h.updatedAt=now();log('document_uploaded',{homeId:h.id,kind:$('#docKind').value,size:file.size});persist();render();toast('Documento aggiunto. Aggiorna l’analisi per utilizzarlo.')}catch(e){toast(e.message)}finally{busy=false}});
  $$('[data-del-doc]').forEach(b=>b.onclick=()=>{if(!confirm('Rimuovere questo documento e il suo testo estratto?'))return;h.docs=h.docs.filter(d=>d.id!==b.dataset.delDoc);for(const g of h.gaps){if((g.documentIds||[]).includes(b.dataset.delDoc)){g.documentIds=g.documentIds.filter(id=>id!==b.dataset.delDoc);g.history=g.history||[];g.history.push({at:now(),event:'Documento rimosso dal fascicolo'});g.evidenceLevel=g.documentIds.length?'documented':g.answer?'declared':'missing'}}persist();render()});
  $('#refreshAnalysis')?.addEventListener('click',()=>runAnalysis(h));
@@ -274,7 +349,7 @@ function bind(){
    Public Nominatim/Overpass services are for LOW-VOLUME MVP testing only.
    Production requires a centrally throttled geocoding provider/backend. */
 const MTG_GEO_TTL_MS=30*86400000;
-function mtgGeoFresh(h){return h.externalGeo&&h.externalGeo.addressKey===String(h.address||'').trim().toLowerCase()&&Date.now()-Date.parse(h.externalGeo.checkedAt||0)<MTG_GEO_TTL_MS}
+function mtgGeoFresh(h){const x=h.externalGeo;return x&&x.addressKey===String(h.address||'').trim().toLowerCase()&&Date.now()-Date.parse(x.checkedAt||0)<(x.osmStatus==='available'?MTG_GEO_TTL_MS:15*60000)}
 async function mtgFetchJSON(url,options={},timeoutMs=13000){
  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),timeoutMs);
  try{const res=await fetch(url,{...options,signal:controller.signal});if(!res.ok)throw new globalThis.Error('HTTP '+res.status);return await res.json()}
@@ -284,6 +359,11 @@ async function mtgExternalLocation(h){
  const addr=String(h.address||'').trim();
  if(!addr)return {addressKey:'',checkedAt:now(),status:'missing_address',items:[],message:'Indirizzo non inserito: analisi territoriale non disponibile.'};
  if(mtgGeoFresh(h))return h.externalGeo;
+ // Prefer server-side lookup when mtg-extract is deployed. Browser fallback stays compatible.
+ if(supa&&session){try{
+  const {data,error}=await supa.functions.invoke('mtg-extract',{body:{operation:'territory',address:addr}});
+  if(!error&&data&&Array.isArray(data.items)&&data.status){return {...data,checkedAt:data.checkedAt||now(),addressKey:addr.toLowerCase()}}
+ }catch(e){console.warn('Territorio via Edge Function non disponibile, provo dal browser.',e)}}
  const out={addressKey:addr.toLowerCase(),checkedAt:now(),status:'unavailable',items:[],message:'',position:null,osmStatus:'unavailable'};
  const query=/\bitalia\b|\bitaly\b/i.test(addr)?addr:addr+', Italia';
  try{
@@ -303,7 +383,7 @@ async function mtgExternalLocation(h){
    const blocks=clauses.map((x,i)=>x[1]+'(around:'+radius+','+lat+','+lon+');').join('');
    const q='[out:json][timeout:16];('+blocks+');out tags center;';
    try{
-     const data=await mtgFetchJSON('https://overpass-api.de/api/interpreter',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded;charset=UTF-8'},body:'data='+encodeURIComponent(q)},22000);
+     const data=await mtgFetchJSON('https://overpass.kumi.systems/api/interpreter',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded;charset=UTF-8'},body:'data='+encodeURIComponent(q)},16000);
      const els=Array.isArray(data?.elements)?data.elements:[];
      const counts={farmacia:0,scuola:0,supermercato:0,'fermata trasporto':0,parco:0};
      const seen=new Set();
@@ -322,6 +402,29 @@ function mtgExternalPanel(h){
  const facts=(x.items||[]).map(i=>`<div class="evidence"><div class="smalltext">${esc(i.fact)}</div><div class="tiny">${esc(i.source)} · ${esc(i.quality)}</div></div>`).join('');
  return `<div class="card mb"><h3>Fonti territoriali</h3><p class="smalltext muted">${x.position?'Posizione: '+esc(precision)+' · '+esc(x.position.lat.toFixed(5))+', '+esc(x.position.lon.toFixed(5)):'Posizione non disponibile'} · Ultimo controllo: ${esc(shortDate(x.checkedAt))}</p>${facts||'<p class="smalltext muted">Nessun dato esterno recuperato.</p>'}${x.message?'<p class="tiny">'+esc(x.message)+'</p>':''}<p class="tiny">Dati © OpenStreetMap contributors (ODbL). OMI e ISPRA: verifiche automatiche non ancora attive; i dati non vanno presentati come acquisiti. <a href="https://www1.agenziaentrate.gov.it/servizi/geopoi_omi/index.htm" target="_blank" rel="noopener noreferrer">Consulta OMI</a> · <a href="https://idrogeo.isprambiente.it/" target="_blank" rel="noopener noreferrer">Consulta IdroGEO</a>.</p></div>`
 }
+// Conservative fallback. Never label regex extraction as verified external facts.
+function mtgLocalExtract(text){
+ const t=String(text||'').replace(/\s+/g,' ');
+ const num=s=>Number(String(s||'').replace(/[.\s]/g,'').replace(',','.'));
+ const fields={};
+ const money=t.match(/(?:€\s*|euro\s*|prezzo(?:\s+richiesto)?\s*[:\-]?\s*(?:€\s*)?)(\d{2,3}(?:[.\s]\d{3})+(?:,\d{2})?|\d{5,7})\b/i);
+ if(money){const n=num(money[1]);if(n>=10000&&n<=100000000)fields.price=n}
+ const sqm=t.match(/\b(\d{2,4}(?:[,.]\d{1,2})?)\s*(?:m²|mq|metri quadri|metri quadrati)\b/i);
+ if(sqm){const n=Number(sqm[1].replace(',','.'));if(n>=10&&n<=2000)fields.sqm=n}
+ const address=t.match(/\b((?:via|viale|piazza|corso|largo|vicolo|strada|piazzale)\s+[A-Za-zÀ-ÿ'’ .\-]{3,65}\s*,?\s*\d{1,4}(?:\s*[/\-]\s*[a-zA-Z0-9]+)?)(?:\s*,\s*([A-Za-zÀ-ÿ'’ ]{3,35}))?/i);
+ if(address)fields.address=address[1].trim()+(address[2]?', '+address[2].trim():'');
+ const floor=t.match(/\b(?:piano\s*[:\-]?\s*(?:terra|rialzato|primo|secondo|terzo|quarto|quinto|sesto|\d{1,2})|(?:terra|rialzato|primo|secondo|terzo|quarto|quinto|sesto|\d{1,2})\s+piano)\b/i);
+ if(floor)fields.floor=floor[0];
+ const energy=t.match(/(?:classe\s+energetica)\s*[:\-]?\s*(A4|A3|A2|A1|[A-G])\b/i);
+ if(energy)fields.energy=energy[1].toUpperCase();
+ if(/\bda ristrutturare\b/i.test(t))fields.condition='Da ristrutturare';
+ else if(/\b(?:ristrutturato|ristrutturata|completamente ristrutturato)\b/i.test(t))fields.condition='Ristrutturato';
+ else if(/\bnuova costruzione\b/i.test(t))fields.condition='Nuovo';
+ const condo=t.match(/(?:spese\s+condominiali|condominio)\s*[:\-]?\s*(?:€\s*)?(\d{1,4})\s*(?:€|euro)?\s*(?:\/\s*mese|mensili|al mese)\b/i);
+ if(condo)fields.condoCosts=Number(condo[1]);
+ return {fields};
+}
+function mtgMergeExtract(local,remote){const keys=['address','price','sqm','floor','energy','condition','condoCosts'];const fields={...local.fields};for(const k of keys){const v=remote.fields?.[k];if(v!==null&&v!==undefined&&v!==''){if(['price','sqm','condoCosts'].includes(k)){const n=Number(v);if(Number.isFinite(n)&&n>=0)fields[k]=n}else if(typeof v==='string'&&v.length<160)fields[k]=v}}return {fields}}
 function aiProfile(){const p=state.profile;return {budget:p.budget,location:p.location,purpose:p.purpose,weights:Object.fromEntries(Object.entries(p.prefs||{}).filter(([k])=>!(p.hiddenPrefs||[]).includes(k))),custom:p.custom||[]}}
 function aiProperty(h){return {description:h.description,link:h.link,area:h.address,price:h.price,sqm:h.sqm,floor:h.floor,energy:h.energy,condition:h.condition,condoCosts:h.condoCosts}}
 async function ai(operation,params){if(!supa||!session){accountDialog();throw new globalThis.Error('Accedi per utilizzare l’analisi Mind The Gap')}const {data,error}=await supa.functions.invoke('mtg-ai',{body:{operation,...params}});if(error){let msg=error.message;try{const e=await error.context.json();msg=e.error||msg}catch{}throw new globalThis.Error(msg)}if(data?.error)throw new globalThis.Error(data.error);return data}
@@ -360,7 +463,7 @@ async function runAnalysis(h,{advance=false}={}){
  }catch(e){toast('Analisi non riuscita: '+e.message);return false}
  finally{busy=false;const a=$('#analyzeProperty');if(a){a.disabled=false;a.textContent=h.analysis?'Aggiorna analisi immobile →':'Analizza immobile →'}}
 }
-async function readFile(file){if(file.size>8*1024*1024)throw new globalThis.Error('File troppo grande: limite 8 MB');if(/\.txt$/i.test(file.name))return (await file.text()).slice(0,35000);if(!/\.pdf$/i.test(file.name))throw new globalThis.Error('Carica PDF testuale o TXT');const pdfjs=await import('https://cdnjs.flare.com/ajax/libs/pdf.js/4.10.38/pdf.min.mjs');pdfjs.GlobalWorkerOptions.workerSrc='https://cdnjs.flare.com/ajax/libs/pdf.js/4.10.38/pdf.worker.min.mjs';const pdf=await pdfjs.getDocument({data:new Uint8Array(await file.arrayBuffer())}).promise;let t='';for(let i=1;i<=Math.min(20,pdf.numPages);i++){const page=await pdf.getPage(i);const content=await page.getTextContent();t+=`\n[pagina ${i}] `+content.items.map(x=>x.str||'').join(' ');if(t.length>35000)break}if(t.trim().length<50)throw new globalThis.Error('PDF scansito o senza testo leggibile. Per ora non è disponibile OCR.');return t.slice(0,35000)}
+async function readFile(file){if(file.size>8*1024*1024)throw new globalThis.Error('File troppo grande: limite 8 MB');if(/\.txt$/i.test(file.name))return (await file.text()).slice(0,35000);if(!/\.pdf$/i.test(file.name))throw new globalThis.Error('Carica PDF testuale o TXT');const pdfjs=await import('https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.10.38/pdf.min.mjs');pdfjs.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.10.38/pdf.worker.min.mjs';const pdf=await pdfjs.getDocument({data:new Uint8Array(await file.arrayBuffer())}).promise;let t='';for(let i=1;i<=Math.min(20,pdf.numPages);i++){const page=await pdf.getPage(i);const content=await page.getTextContent();t+=`\n[pagina ${i}] `+content.items.map(x=>x.str||'').join(' ');if(t.length>35000)break}if(t.trim().length<50)throw new globalThis.Error('PDF scansito o senza testo leggibile. Per ora non è disponibile OCR.');return t.slice(0,35000)}
 function showExpert(h){const g=h.gaps.find(g=>g.id===expertGap);if(!g)return;const rec=specialization(g);modal(`<div class="stack"><div class="eyebrow">SPECIALISTA · RICHIESTA DEMO</div><h2>${esc(g.title)}</h2><div class="info"><b>Professione indicata</b><p>${esc(rec.role)}</p><p class="tiny">${esc(rec.scope)}. Il professionista effettivo e le competenze saranno confermati prima dell'incarico.</p></div><div><b class="smalltext">Perimetro iniziale</b><p class="smalltext">${esc(g.action||g.title)}</p></div><div class="field"><label>Come vuoi approfondire?</label><select class="input" id="expertService"><option value="video">Videoconsulenza 1 ora e mezza· prezzo: 200 €</option><option value="inspection">Sopralluogo · prezzo: 500 €</option></select></div><div class="field"><label>Ulteriori aspetti richiesti (da preventivare)</label><textarea class="input" id="expertExtra" rows="3" placeholder="Es. Voglio verificare anche un altro dubbio..."></textarea></div><div class="info"><b>Report professionale incluso nel servizio</b><p class="smalltext">Se il servizio verrà realmente erogato, il report sui temi concordati è compreso nel prezzo della prestazione, indipendentemente dall'acquisto del dossier MTG.</p></div><div class="notice">I professionisti saranno selezionati sulla base della loro specializzazione rispetto alla verifica da effetuare.</div><div class="btn-row"><button class="btn" id="expertSubmit">Simula richiesta</button><button class="btn outline" data-close>Chiudi</button></div></div>`);$('#expertService').value=buyerPreferredService;$('#expertSubmit').onclick=()=>{const service=$('#expertService').value,extra=$('#expertExtra').value.trim();h.expertRequests.push({at:now(),gapId:g.id,scope:g.title,service,extra,profession:rec.role,simulation:true});g.history=g.history||[];g.history.push({at:now(),event:'Interesse specialista (simulato)',detail:rec.role+' · '+(service==='video'?'Videocall':'Sopralluogo')});log('expert_interest',{homeId:h.id,gapId:g.id,service,realPayment:false});persist();$('#modal').close();toast('Interesse registrato: nessun incarico o pagamento reale');render()};$$('[data-close]').forEach(b=>b.onclick=()=>$('#modal').close())}
 
 function csvCell(v){return '"'+String(v??'').replaceAll('"','""')+'"'}
@@ -381,4 +484,9 @@ function injectBuyerStyles(){if(document.getElementById('mtg-buyer-styles'))retu
 @media(max-width:850px){.buyer-layout,.buyer-solution-grid{grid-template-columns:1fr}.buyer-summary{grid-template-columns:1fr}.buyer-hero{align-items:flex-start}.buyer-property-header{flex-direction:column}.buyer-stage-top{align-items:start;flex-direction:column}.buyer-step{font-size:12px;padding:7px 9px}}
 `;document.head.appendChild(st)}
 injectBuyerStyles();
+function injectIngestStyles(){if(document.getElementById('mtg-ingest-styles'))return;const st=document.createElement('style');st.id='mtg-ingest-styles';st.textContent=`
+.mtg-ingest{max-width:900px;margin:auto;display:grid;gap:16px}.mtg-entry-card{border-radius:24px!important;padding:clamp(22px,4vw,42px)!important;background:linear-gradient(155deg,#fff,#f8fbf8)}.mtg-entry-card h2{font-size:clamp(23px,3vw,34px);line-height:1.16;letter-spacing:-.03em}.mtg-choice{display:flex;gap:10px;flex-wrap:wrap;margin:8px 0}.mtg-choice label{display:flex;gap:7px;align-items:center;padding:11px 16px;border:1px solid #d5e0dc;border-radius:20px;cursor:pointer;background:#fff}.mtg-choice input{accent-color:#287c67}.mtg-ingest textarea{min-height:180px;line-height:1.65}.mtg-main-cta{padding:15px 26px!important;border-radius:12px!important;font-weight:700!important}.mtg-extraction{border:1px solid #d6e8df;border-radius:16px;background:#f2faf6;padding:20px}.mtg-status-good{font-weight:750;color:#286b56;margin-bottom:12px}.mtg-data-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px}.mtg-data-pill{background:white;border:1px solid #e0ede6;border-radius:11px;padding:12px;display:grid;gap:5px}.mtg-data-pill span{font-size:12px;color:#527168}.mtg-missing{border:1px solid #e4e9e6;border-radius:14px;padding:17px}.mtg-missing summary,.mtg-secondary-panel summary{cursor:pointer;font-weight:650}.mtg-secondary-panel{border-radius:18px!important;padding:24px!important}.mtg-source-status{border-radius:16px!important;background:#f8faf8!important}.mtg-source-status summary{cursor:pointer}.mtg-entry-card [hidden]{display:none!important}
+`;document.head.appendChild(st)}
+injectIngestStyles();
+
 init();
