@@ -3,61 +3,45 @@
   'use strict';
   const config = window.MTG_CONFIG || {};
   const key = String(config.googleMapsApiKey || '').trim();
-  const diagnostic = window.MTG_GOOGLE_STATUS = {version:'4.5.4', configured: Boolean(key && !/INCOLLA|YOUR_|INSERISCI/i.test(key)), state:'initializing', fields:[], lastError:null, inputEvents:0, requests:0, library:'not-loaded'};
+  const diagnostic = window.MTG_GOOGLE_STATUS = {version:'4.5.5', configured: Boolean(key && !/INCOLLA|YOUR_|INSERISCI/i.test(key)), state:'initializing', fields:[], lastError:null, inputEvents:0, requests:0, library:'not-loaded'};
   function fail(stage, error) {
     diagnostic.state = stage;
     diagnostic.lastError = String(error?.message || error || 'Errore sconosciuto').split(key || '___NO_KEY___').join('[REDACTED]');
     console.warn('[MTG Google Places]', stage, diagnostic.lastError);
   }
   if (!diagnostic.configured) { fail('missing-key', 'Chiave googleMapsApiKey assente nel config.js'); return; }
-  let authError=null, activeReject=null, libraryPromise, loaderScript;
-  const previousAuthFailure = window.gm_authFailure;
-  window.gm_authFailure = () => {
-    authError = new Error('Autenticazione Google Maps fallita: controlla la console.');
-    fail('auth-error',authError); activeReject?.(authError);
-    if(typeof previousAuthFailure==='function') previousAuthFailure();
-  };
   diagnostic.state='ready-to-search';
   const handlers = new WeakMap();
-  function bounded(promise, {message, ms=12000}) { if(typeof message!=='string'||!Number.isFinite(ms)||ms<=0) throw new TypeError('Invalid timeout configuration'); let t; return Promise.race([promise,new Promise((_,reject)=>{t=setTimeout(()=>reject(new Error(message)),ms)})]).finally(()=>clearTimeout(t)); }
-  // Same direct loader and Places namespace as the successful test-google.html.
-  function loadPlaces() {
-    if (authError) return Promise.reject(authError);
-    if (window.google?.maps?.places?.AutocompleteSuggestion) {
-      diagnostic.library='loaded'; return Promise.resolve(window.google.maps.places);
-    }
-    if (libraryPromise) return libraryPromise;
-    diagnostic.state='loading-library'; diagnostic.library='loading-script';
-    libraryPromise=bounded(new Promise((resolve,reject)=>{
-      activeReject=reject;
-      window.mtgStandaloneReady=()=>{
-        diagnostic.library='callback-received';
-        if(authError) {reject(authError);return;}
-        const places=window.google?.maps?.places;
-        if(!places?.AutocompleteSuggestion) {reject(new Error('Callback ricevuta, ma Places non disponibile.'));return;}
-        resolve(places);
-      };
-      const script=loaderScript=document.createElement('script');
-      script.async=true;
-      script.onload=()=>{diagnostic.scriptDownloaded=true;};
-      script.onerror=()=>reject(new Error('Errore di rete o blocco del caricamento maps.googleapis.com.'));
-      script.src='https://maps.googleapis.com/maps/api/js?'+new URLSearchParams({key,v:'weekly',loading:'async',libraries:'places',callback:'mtgStandaloneReady',language:'it',region:'IT'});
-      document.head.appendChild(script);
-    }),{ms:15000,message:'Timeout: Google non ha completato il caricamento entro 15 secondi.'}).then(places=>{
-      diagnostic.library='loaded'; diagnostic.state='library-loaded'; return places;
-    }).catch(error=>{diagnostic.library='error';fail(authError?'auth-error':'load-error',error);loaderScript?.remove();libraryPromise=null;throw error;}).finally(()=>{activeReject=null;});
-    return libraryPromise;
+  function bounded(promise, {message, ms=12000}) { let t; return Promise.race([promise,new Promise((_,reject)=>{t=setTimeout(()=>reject(new Error(message)),ms)})]).finally(()=>clearTimeout(t)); }
+  // Google is initialized in an independent same-origin document, matching test-google.html.
+  let framePromise, frame;
+  function bridge(){
+    if(framePromise) return framePromise;
+    diagnostic.library='loading-bridge';
+    framePromise=bounded(new Promise((resolve,reject)=>{
+      frame=document.createElement('iframe');
+      frame.title='Google Places'; frame.setAttribute('aria-hidden','true'); frame.tabIndex=-1;
+      frame.style.cssText='position:fixed;left:-10000px;top:0;width:1px;height:1px;border:0;pointer-events:none';
+      frame.onload=()=>{try{const api=frame.contentWindow.MTG_PLACES_BRIDGE;if(!api)throw new Error('Bridge non disponibile: verifica che google-places-bridge.html sia pubblicato.');diagnostic.library='bridge-ready';resolve(api)}catch(e){reject(e)}};
+      frame.onerror=()=>reject(new Error('Errore caricamento bridge Google'));
+      frame.src=new URL('./google-places-bridge.html?v=4.5.5',document.baseURI).href;
+      document.body.append(frame);
+    }),{ms:12000,message:'Timeout caricamento pagina interna Google'}).catch(e=>{diagnostic.library='error';frame?.remove();framePromise=null;throw e});
+    return framePromise;
   }
+  // Child reports actual loader phases; never includes the API key.
+  window.addEventListener('message',e=>{if(e.origin!==location.origin||e.source!==frame?.contentWindow||e.data?.type!=='MTG_PLACES_PHASE')return;diagnostic.library=e.data.phase;if(e.data.phase==='script-downloaded')diagnostic.scriptDownloaded=true;if(e.data.phase==='callback-received')diagnostic.callbackReceived=true;});
   async function fetchSuggestions(query) {
-    const places=await loadPlaces();
-    if(authError) throw authError;
-    diagnostic.state='requesting'; diagnostic.requests++;
-    // Identical request parameters to the verified standalone test.
-    const result=await bounded(places.AutocompleteSuggestion.fetchAutocompleteSuggestions({input:query,includedRegionCodes:['it'],language:'it',region:'it'}),{ms:12000,message:'Timeout Google Places autocomplete'});
-    if(authError) throw authError;
-    diagnostic.state='suggestions-received'; diagnostic.lastError=null;
-    diagnostic.suggestionCount=(result.suggestions||[]).length;
-    return result;
+    const api=await bridge();
+    diagnostic.state='loading-library';
+    try {
+      await bounded(api.load(),{ms:17000,message:'Timeout inizializzazione Google nel bridge'});
+      diagnostic.library='loaded'; diagnostic.state='requesting'; diagnostic.requests++;
+      const result=await bounded(api.search(query),{ms:14000,message:'Timeout Google Places autocomplete'});
+      diagnostic.state='suggestions-received'; diagnostic.lastError=null;
+      diagnostic.suggestionCount=(result.suggestions||[]).length;
+      return result;
+    } catch(e){diagnostic.library=api.status.phase;throw e;}
   }
   const selector = '#n42Address,#q43Address,#hAddress,#simpleAddress,input[data-missing="address"]';
   let serial = 0;
@@ -99,7 +83,7 @@
         if(!items.length){status('Nessun suggerimento. Puoi proseguire con l’indirizzo digitato.');return;}
         items.forEach((prediction,i)=>{const el=document.createElement('div');el.id=options.id+'-'+i;el.className='mtg-places-option';el.setAttribute('role','option');el.setAttribute('aria-selected','false');el.textContent=prediction.text.toString();el.addEventListener('pointerdown',e=>e.preventDefault());el.addEventListener('click',()=>choose(prediction));options.append(el)});
         attribution.hidden=false;popup.hidden=false;input.setAttribute('aria-expanded','true');
-      } catch (error) { if(diagnostic.library!=='error' && diagnostic.state!=='auth-error') fail('autocomplete-error',error); if(input.isConnected && revision===seq && document.activeElement===input) status('Suggerimenti non disponibili. Puoi continuare a digitare.'); }
+      } catch (error) { fail('autocomplete-error',error); if(input.isConnected && revision===seq && document.activeElement===input) status('Suggerimenti non disponibili. Puoi continuare a digitare.'); }
     }
     handlers.set(input,()=>{diagnostic.inputEvents++;diagnostic.state='input-detected';diagnostic.lastError=null;selecting=false;close();const query=input.value.trim();if(query.length<3){diagnostic.state='waiting-for-characters';return;}const revision=seq;diagnostic.state='debouncing';timer=setTimeout(()=>suggest(query,revision),350);});
     input.addEventListener('keydown',e=>{if(e.key==='Escape'){close(true);return;}if(selecting&&e.key==='Enter'){e.preventDefault();return;}if(popup.hidden||!items.length)return;if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();highlight(e.key==='ArrowDown'?(index+1)%items.length:(index<=0?items.length-1:index-1));}else if(e.key==='Enter'&&index>=0){e.preventDefault();choose(items[index]);}});
@@ -110,7 +94,7 @@
   document.addEventListener('input',e=>{const el=e.target;if(!el?.matches?.(selector))return;try{enhance(el);handlers.get(el)?.();}catch(err){fail('field-error',err)}},true);
   window.MTG_GOOGLE_TEST=async function(query='Via Molino delle Armi Milano'){
     try {const result=await fetchSuggestions(query);return {...diagnostic,suggestions:(result.suggestions||[]).map(s=>s.placePrediction?.text?.toString()).filter(Boolean)};}
-    catch(e){if(diagnostic.library!=='error'&&diagnostic.state!=='auth-error')fail('autocomplete-error',e);return {...diagnostic};}
+    catch(e){fail('autocomplete-error',e);return {...diagnostic};}
   };
   const observer=new MutationObserver(scan);observer.observe(document.body,{childList:true,subtree:true});scan();
 })();

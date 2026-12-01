@@ -1,0 +1,33 @@
+<!doctype html><html lang="it"><head><meta charset="utf-8"><title>MTG Google Places bridge</title></head><body>
+<script src="./config.js"></script>
+<script>
+'use strict';
+(()=>{
+const key=String(window.MTG_CONFIG?.googleMapsApiKey||'').trim();
+const status={phase:'bridge-ready'};
+function phase(p){status.phase=p;if(parent!==window)parent.postMessage({type:'MTG_PLACES_PHASE',phase:p},location.origin)}
+function deadline(p,ms,label){let t;return Promise.race([p,new Promise((_,reject)=>{t=setTimeout(()=>reject(new Error(label)),ms)})]).finally(()=>clearTimeout(t));}
+let loading,authError=null,activeReject=null;
+window.gm_authFailure=()=>{authError=new Error('Autenticazione Google fallita (gm_authFailure).');phase('auth-error');activeReject?.(authError);};
+function load(){
+ if(!key)return Promise.reject(new Error('Chiave Google assente nel bridge'));
+ if(authError)return Promise.reject(authError);
+ if(loading)return loading;
+ phase('loading-script');
+ loading=deadline(new Promise((resolve,reject)=>{
+ activeReject=reject;
+ window.mtgStandaloneReady=()=>{phase('callback-received');resolve();};
+ const script=document.createElement('script');script.async=true;script.onerror=()=>reject(new Error('Errore di rete o blocco del caricamento maps.googleapis.com.'));script.onload=()=>phase('script-downloaded');
+ script.src='https://maps.googleapis.com/maps/api/js?'+new URLSearchParams({key,v:'weekly',loading:'async',libraries:'places',callback:'mtgStandaloneReady',language:'it',region:'IT'});document.head.appendChild(script);
+ }),15000,'Timeout: Google non ha completato il caricamento entro 15 secondi.').then(()=>{
+ if(authError)throw authError;
+ const places=window.google?.maps?.places;if(!places?.AutocompleteSuggestion)throw new Error('Classe AutocompleteSuggestion non disponibile.');phase('loaded');return places;
+ }).catch(e=>{phase(authError?'auth-error':'load-error');throw e}).finally(()=>{activeReject=null});return loading;
+}
+async function search(query){
+ const places=await load();if(authError)throw authError;
+ const r=await deadline(places.AutocompleteSuggestion.fetchAutocompleteSuggestions({input:String(query).trim(),includedRegionCodes:['it'],language:'it',region:'it'}),12000,'Timeout: nessuna risposta da Places entro 12 secondi.');if(authError)throw authError;return r;
+}
+window.MTG_PLACES_BRIDGE={load,search,status};
+})();
+</script></body></html>
