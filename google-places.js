@@ -3,7 +3,7 @@
   'use strict';
   const config = window.MTG_CONFIG || {};
   const key = String(config.googleMapsApiKey || '').trim();
-  const diagnostic = window.MTG_GOOGLE_STATUS = {version:'4.5.1', configured: Boolean(key && !/INCOLLA|YOUR_|INSERISCI/i.test(key)), state:'initializing', fields:[], lastError:null};
+  const diagnostic = window.MTG_GOOGLE_STATUS = {version:'4.5.2', configured: Boolean(key && !/INCOLLA|YOUR_|INSERISCI/i.test(key)), state:'initializing', fields:[], lastError:null, inputEvents:0, requests:0, library:'not-loaded'};
   function fail(stage, error) {
     diagnostic.state = stage;
     diagnostic.lastError = String(error?.message || error || 'Errore sconosciuto').split(key || '___NO_KEY___').join('[REDACTED]');
@@ -14,8 +14,11 @@
   window.gm_authFailure = () => { fail('auth-error', 'Autenticazione Google Maps fallita: controlla gli errori Google nella console e le restrizioni della chiave.'); if(typeof previousAuthFailure==='function') previousAuthFailure(); };
   diagnostic.state='ready-to-search';
   let libraryPromise;
+  const handlers = new WeakMap();
+  function bounded(promise, message, ms=12000) { let t; return Promise.race([promise,new Promise((_,reject)=>{t=setTimeout(()=>reject(new Error(message)),ms)})]).finally(()=>clearTimeout(t)); }
   function loadPlaces() {
     if (libraryPromise) return libraryPromise;
+    diagnostic.library='loading-script';
     libraryPromise = new Promise((resolve, reject) => {
       if (window.google?.maps?.importLibrary) { resolve(); return; }
       const callback = '__mtgGooglePlacesReady';
@@ -34,17 +37,18 @@
       script.src = 'https://maps.googleapis.com/maps/api/js?' + params;
       script.async = true;
       document.head.appendChild(script);
-    }).then(() => google.maps.importLibrary('places')).then(lib=>{diagnostic.state='library-loaded'; return lib;}).catch(error=>{fail('load-error',error);libraryPromise=null;throw error;});
+    }).then(() => {diagnostic.library='importing-places'; return bounded(window.google.maps.importLibrary('places'),'Timeout importLibrary(places)');}).then(lib=>{diagnostic.library='loaded'; diagnostic.state='library-loaded'; return lib;}).catch(error=>{diagnostic.library='error';fail('load-error',error);throw error;});
     return libraryPromise;
   }
   const selector = '#n42Address,#q43Address,#hAddress,#simpleAddress,input[data-missing="address"]';
   let serial = 0;
   function enhance(input) {
-    if (input.dataset.mtgPlaces) return;
+    if (handlers.has(input)) return;
+    const hadFocus = document.activeElement===input;
     input.dataset.mtgPlaces = '1';
     if(!diagnostic.fields.includes(input.id || input.dataset.missing || 'address')) diagnostic.fields.push(input.id || input.dataset.missing || 'address');
     const wrapper = document.createElement('div'); wrapper.className = 'mtg-places-field';
-    input.before(wrapper); wrapper.append(input);
+    input.before(wrapper); wrapper.append(input); if(hadFocus) input.focus({preventScroll:true});
     const popup = document.createElement('div'); popup.className='mtg-places-menu'; popup.hidden=true;
     const options = document.createElement('div'); options.id = 'mtg-places-list-'+(++serial); options.setAttribute('role','listbox');
     const attribution = document.createElement('div'); attribution.className='mtg-places-attribution'; attribution.translate=false; attribution.textContent='Google Maps';
@@ -69,28 +73,32 @@
     }
     async function suggest(query, revision){
       try {
+        diagnostic.state='loading-library';
         const {AutocompleteSuggestion,AutocompleteSessionToken}=await loadPlaces();
-        if(!input.isConnected || revision!==seq || document.activeElement!==input) return;
+        if(!input.isConnected || revision!==seq) {diagnostic.state='stale-field';return;}
         token ||= new AutocompleteSessionToken();
         const request={input:query,sessionToken:token,language:'it',region:'it',includedRegionCodes:['it']};
         // Property intake is address-oriented; neighbourhood search also accepts districts and cities.
-        if(input.id!=='n42Address') request.includedPrimaryTypes=['street_address','route','premise','subpremise'];
+        // No type filter: valid street and neighbourhood results can use other primary types.
         diagnostic.state='requesting';
-        const result=await AutocompleteSuggestion.fetchAutocompleteSuggestions(request);
+        diagnostic.requests++;
+        const result=await bounded(AutocompleteSuggestion.fetchAutocompleteSuggestions(request),'Timeout Google Places autocomplete');
         diagnostic.state='suggestions-received'; diagnostic.lastError=null; diagnostic.suggestionCount=(result.suggestions||[]).length;
-        if(!input.isConnected || revision!==seq || document.activeElement!==input) return;
+        if(!input.isConnected || revision!==seq) return;
         items=(result.suggestions||[]).map(x=>x.placePrediction).filter(Boolean).slice(0,5);
         options.replaceChildren();index=-1;input.removeAttribute('aria-activedescendant');
         if(!items.length){status('Nessun suggerimento. Puoi proseguire con l’indirizzo digitato.');return;}
         items.forEach((prediction,i)=>{const el=document.createElement('div');el.id=options.id+'-'+i;el.className='mtg-places-option';el.setAttribute('role','option');el.setAttribute('aria-selected','false');el.textContent=prediction.text.toString();el.addEventListener('pointerdown',e=>e.preventDefault());el.addEventListener('click',()=>choose(prediction));options.append(el)});
         attribution.hidden=false;popup.hidden=false;input.setAttribute('aria-expanded','true');
-      } catch (error) { fail('autocomplete-error',error); if(input.isConnected && revision===seq && document.activeElement===input) status('Suggerimenti non disponibili. Puoi continuare a digitare.'); }
+      } catch (error) { if(diagnostic.library!=='error' && diagnostic.state!=='auth-error') fail('autocomplete-error',error); if(input.isConnected && revision===seq && document.activeElement===input) status('Suggerimenti non disponibili. Puoi continuare a digitare.'); }
     }
-    input.addEventListener('input',()=>{selecting=false;close();const query=input.value.trim();if(query.length<3){token=null;return;}const revision=seq;timer=setTimeout(()=>suggest(query,revision),350);});
+    handlers.set(input,()=>{diagnostic.inputEvents++;diagnostic.state='input-detected';diagnostic.lastError=null;selecting=false;close();const query=input.value.trim();if(query.length<3){token=null;diagnostic.state='waiting-for-characters';return;}const revision=seq;diagnostic.state='debouncing';timer=setTimeout(()=>suggest(query,revision),350);});
     input.addEventListener('keydown',e=>{if(e.key==='Escape'){close(true);return;}if(selecting&&e.key==='Enter'){e.preventDefault();return;}if(popup.hidden||!items.length)return;if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();highlight(e.key==='ArrowDown'?(index+1)%items.length:(index<=0?items.length-1:index-1));}else if(e.key==='Enter'&&index>=0){e.preventDefault();choose(items[index]);}});
     input.addEventListener('focus',()=>clearTimeout(blurTimer));
-    input.addEventListener('blur',()=>{clearTimeout(timer);blurTimer=setTimeout(()=>{if(!selecting)close(true)},150)});
+    input.addEventListener('blur',()=>{blurTimer=setTimeout(()=>{if(!selecting && document.activeElement!==input)close(true)},150)});
   }
   function scan(){document.querySelectorAll(selector).forEach(enhance)}
+  document.addEventListener('input',e=>{const el=e.target;if(!el?.matches?.(selector))return;try{enhance(el);handlers.get(el)?.();}catch(err){fail('field-error',err)}},true);
+  window.MTG_GOOGLE_TEST = async function(query='Via Molino delle Armi Milano'){try{const {AutocompleteSuggestion,AutocompleteSessionToken}=await loadPlaces();diagnostic.state='requesting';diagnostic.requests++;const r=await bounded(AutocompleteSuggestion.fetchAutocompleteSuggestions({input:query,sessionToken:new AutocompleteSessionToken(),language:'it',region:'it',includedRegionCodes:['it']}),'Timeout Google Places autocomplete');diagnostic.state='suggestions-received';diagnostic.lastError=null;diagnostic.suggestionCount=r.suggestions?.length||0;return {...diagnostic};}catch(e){if(diagnostic.library!=='error')fail('autocomplete-error',e);return {...diagnostic};}};
   const observer=new MutationObserver(scan);observer.observe(document.body,{childList:true,subtree:true});scan();
 })();
