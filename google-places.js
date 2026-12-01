@@ -3,14 +3,14 @@
   'use strict';
   const config = window.MTG_CONFIG || {};
   const key = String(config.googleMapsApiKey || '').trim();
-  const diagnostic = window.MTG_GOOGLE_STATUS = {version:'4.5.3', configured: Boolean(key && !/INCOLLA|YOUR_|INSERISCI/i.test(key)), state:'initializing', fields:[], lastError:null, inputEvents:0, requests:0, library:'not-loaded'};
+  const diagnostic = window.MTG_GOOGLE_STATUS = {version:'4.5.4', configured: Boolean(key && !/INCOLLA|YOUR_|INSERISCI/i.test(key)), state:'initializing', fields:[], lastError:null, inputEvents:0, requests:0, library:'not-loaded'};
   function fail(stage, error) {
     diagnostic.state = stage;
     diagnostic.lastError = String(error?.message || error || 'Errore sconosciuto').split(key || '___NO_KEY___').join('[REDACTED]');
     console.warn('[MTG Google Places]', stage, diagnostic.lastError);
   }
   if (!diagnostic.configured) { fail('missing-key', 'Chiave googleMapsApiKey assente nel config.js'); return; }
-  let authError=null, activeReject=null, libraryPromise;
+  let authError=null, activeReject=null, libraryPromise, loaderScript;
   const previousAuthFailure = window.gm_authFailure;
   window.gm_authFailure = () => {
     authError = new Error('Autenticazione Google Maps fallita: controlla la console.');
@@ -19,7 +19,7 @@
   };
   diagnostic.state='ready-to-search';
   const handlers = new WeakMap();
-  function bounded(promise, message, ms=12000) { let t; return Promise.race([promise,new Promise((_,reject)=>{t=setTimeout(()=>reject(new Error(message)),ms)})]).finally(()=>clearTimeout(t)); }
+  function bounded(promise, {message, ms=12000}) { if(typeof message!=='string'||!Number.isFinite(ms)||ms<=0) throw new TypeError('Invalid timeout configuration'); let t; return Promise.race([promise,new Promise((_,reject)=>{t=setTimeout(()=>reject(new Error(message)),ms)})]).finally(()=>clearTimeout(t)); }
   // Same direct loader and Places namespace as the successful test-google.html.
   function loadPlaces() {
     if (authError) return Promise.reject(authError);
@@ -37,15 +37,15 @@
         if(!places?.AutocompleteSuggestion) {reject(new Error('Callback ricevuta, ma Places non disponibile.'));return;}
         resolve(places);
       };
-      const script=document.createElement('script');
+      const script=loaderScript=document.createElement('script');
       script.async=true;
       script.onload=()=>{diagnostic.scriptDownloaded=true;};
       script.onerror=()=>reject(new Error('Errore di rete o blocco del caricamento maps.googleapis.com.'));
       script.src='https://maps.googleapis.com/maps/api/js?'+new URLSearchParams({key,v:'weekly',loading:'async',libraries:'places',callback:'mtgStandaloneReady',language:'it',region:'IT'});
       document.head.appendChild(script);
-    }),15000,'Timeout: Google non ha completato il caricamento entro 15 secondi.').then(places=>{
+    }),{ms:15000,message:'Timeout: Google non ha completato il caricamento entro 15 secondi.'}).then(places=>{
       diagnostic.library='loaded'; diagnostic.state='library-loaded'; return places;
-    }).catch(error=>{diagnostic.library='error';fail(authError?'auth-error':'load-error',error);throw error;}).finally(()=>{activeReject=null;});
+    }).catch(error=>{diagnostic.library='error';fail(authError?'auth-error':'load-error',error);loaderScript?.remove();libraryPromise=null;throw error;}).finally(()=>{activeReject=null;});
     return libraryPromise;
   }
   async function fetchSuggestions(query) {
@@ -53,7 +53,7 @@
     if(authError) throw authError;
     diagnostic.state='requesting'; diagnostic.requests++;
     // Identical request parameters to the verified standalone test.
-    const result=await bounded(places.AutocompleteSuggestion.fetchAutocompleteSuggestions({input:query,includedRegionCodes:['it'],language:'it',region:'it'}),'Timeout Google Places autocomplete');
+    const result=await bounded(places.AutocompleteSuggestion.fetchAutocompleteSuggestions({input:query,includedRegionCodes:['it'],language:'it',region:'it'}),{ms:12000,message:'Timeout Google Places autocomplete'});
     if(authError) throw authError;
     diagnostic.state='suggestions-received'; diagnostic.lastError=null;
     diagnostic.suggestionCount=(result.suggestions||[]).length;
@@ -82,7 +82,7 @@
       selecting=true; const original=input.value; close(true); const revision=seq;
       const selectedLabel=prediction.text.toString();
       let address;
-      try {const place=prediction.toPlace();await bounded(place.fetchFields({fields:['formattedAddress']}),'Timeout dettagli indirizzo',10000);address=place.formattedAddress || selectedLabel;}
+      try {const place=prediction.toPlace();await bounded(place.fetchFields({fields:['formattedAddress']}),{ms:10000,message:'Timeout dettagli indirizzo'});address=place.formattedAddress || selectedLabel;}
       catch (error) {fail('details-error',error);address=selectedLabel;}
       selecting=false;
       if(!input.isConnected || seq!==revision || input.value!==original) return;
