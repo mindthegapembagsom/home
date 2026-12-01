@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="it"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>MTG | Test Google Places</title><style>
+body{font:16px/1.5 system-ui,sans-serif;background:#f5f7f5;color:#193e32;margin:0}main{max-width:680px;margin:40px auto;padding:24px;background:white;border:1px solid #d5e0da;border-radius:16px}h1{font-size:25px}input,button{box-sizing:border-box;font:inherit;padding:12px;border-radius:8px}input{width:100%;border:1px solid #aebfb4}button{background:#225344;color:white;border:0;margin:12px 0;cursor:pointer}button:disabled{opacity:.5}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#eef2ee;padding:16px;border-radius:8px}li{padding:9px;border-bottom:1px solid #ddd}small{color:#59675e}</style></head>
+<body><main><h1>Test Google Places</h1><p>Diagnostica indipendente dal sito MTG. Nessuna modifica al database.</p><label for="query">Indirizzo di prova</label><input id="query" value="Via Molino delle Armi Milano"><button id="run">Esegui test Google</button><pre id="log" aria-live="polite">Caricamento configurazione…</pre><ul id="results"></ul><small>La chiave API non è inclusa nel report. Se Google restituisce un errore, copia soltanto il testo del report.</small></main>
+<script src="./config.js"></script>
+<script>
+'use strict';
+const out=document.getElementById('log'),button=document.getElementById('run'),results=document.getElementById('results');
+const key=String(window.MTG_CONFIG?.googleMapsApiKey||'').trim();
+function clean(v){return String(v?.message||v||'Errore sconosciuto').split(key||'__NO_KEY__').join('[CHIAVE NASCOSTA]').replace(/AIza[\w-]{30,}/g,'[CHIAVE NASCOSTA]');}
+function log(v){out.textContent+='\n'+clean(v);}
+function deadline(p,ms,label){let t;return Promise.race([p,new Promise((_,reject)=>{t=setTimeout(()=>reject(new Error(label)),ms)})]).finally(()=>clearTimeout(t));}
+let loading,authError=null,activeReject=null;
+window.gm_authFailure=()=>{authError=new Error('Autenticazione Google fallita (gm_authFailure). Controllare restrizioni dominio, API abilitate e fatturazione.');log(authError);activeReject?.(authError);};
+function load(){if(loading)return loading;loading=deadline(new Promise((resolve,reject)=>{
+activeReject=reject;
+window.mtgStandaloneReady=()=>{log('Callback Google ricevuta.');resolve();};
+const script=document.createElement('script');script.async=true;script.onerror=()=>reject(new Error('Errore di rete o blocco del caricamento maps.googleapis.com.'));script.onload=()=>log('Script Google scaricato.');script.src='https://maps.googleapis.com/maps/api/js?'+new URLSearchParams({key,v:'weekly',loading:'async',libraries:'places',callback:'mtgStandaloneReady',language:'it',region:'IT'});document.head.appendChild(script);log('Richiesto script Maps JavaScript API (con libreria places).');}),15000,'Timeout: Google non ha completato il caricamento entro 15 secondi.');return loading;}
+window.addEventListener('securitypolicyviolation',e=>log('Blocco CSP: '+e.violatedDirective));
+out.textContent='Dominio: '+location.origin+'\nConfigurazione Google: '+(key?'chiave presente':'chiave assente');
+button.disabled=!key;
+button.onclick=async()=>{button.disabled=true;results.replaceChildren();out.textContent='Dominio: '+location.origin+'\nConfigurazione Google: chiave presente';try{
+log('1. Caricamento libreria…');await load();if(authError)throw authError;
+const places=window.google?.maps?.places;log('2. Places disponibile: '+Boolean(places?.AutocompleteSuggestion));if(!places?.AutocompleteSuggestion)throw new Error('Classe AutocompleteSuggestion non disponibile.');
+log('3. Invio richiesta autocomplete…');const req=places.AutocompleteSuggestion.fetchAutocompleteSuggestions({input:document.getElementById('query').value.trim(),includedRegionCodes:['it'],language:'it',region:'it'});const r=await deadline(new Promise((resolve,reject)=>{activeReject=reject;Promise.resolve(req).then(resolve,reject);if(authError)reject(authError);}),12000,'Timeout: nessuna risposta da Places entro 12 secondi.');if(authError)throw authError;const list=r.suggestions||[];log('4. RISPOSTA RICEVUTA: '+list.length+' suggerimenti.');for(const s of list){const li=document.createElement('li');li.textContent=s.placePrediction?.text?.toString()||'Suggerimento senza testo';results.append(li);}
+}catch(e){log('ERRORE: '+clean(e));}finally{activeReject=null;button.disabled=false;}};
+</script></body></html>
